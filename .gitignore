@@ -1,0 +1,12 @@
+node_modules/
+.pnpm-store/
+.vercel/
+.env*
+.vercel-global-data/
+.vercel-global-config/
+.vercel-cache/
+!.env.example
+
+.vercel
+.env*
+
