@@ -11,6 +11,7 @@ type StoreState = {
   debts: unknown[];
   sales: unknown[];
   receipts: unknown[];
+  stockReceipts?: unknown[];
 };
 
 type StateRow = { state: StoreState; revision: number | string };
@@ -75,6 +76,7 @@ function initialState(): StoreState {
     })),
     sales: [],
     receipts: [],
+    stockReceipts: [],
   };
 }
 
@@ -203,6 +205,111 @@ app.put('/api/state', async (context) => {
   } catch (error) {
     console.error('PUT /api/state failed:', error);
     return context.json({ error: 'Could not save the shared store.' }, 503);
+  }
+});
+
+
+app.post('/api/stock/receive', async (context) => {
+  try {
+    const body = await context.req.json();
+    const revision = Number(body?.revision);
+    const batchId = String(body?.batchId || '').trim();
+    const items = body?.items;
+
+    if (!Number.isSafeInteger(revision) || revision < 1 ||
+        batchId.length < 8 || batchId.length > 120 ||
+        !Array.isArray(items) || items.length < 1 || items.length > 100) {
+      return context.json({ error: 'Invalid stock entry.' }, 400);
+    }
+
+    const normalized = new Map<string, { productId: string; size: string; qty: number }>();
+    for (const item of items) {
+      const productId = String(item?.productId || '').trim();
+      const size = String(item?.size || '').trim();
+      const qty = Number(item?.qty);
+      if (!productId || !size || !Number.isSafeInteger(qty) || qty < 1 || qty > 999) {
+        return context.json({ error: 'Invalid product, size, or quantity.' }, 400);
+      }
+      const key = productId + '\\u0000' + size;
+      const existing = normalized.get(key);
+      normalized.set(key, { productId, size, qty: (existing?.qty || 0) + qty });
+    }
+
+    const sql = database();
+    await ensureTable(sql);
+    const current = await readCurrent(sql);
+    if (!current || !validState(current.state)) {
+      return context.json({ error: 'The shared store is not initialized.' }, 409);
+    }
+
+    const state = JSON.parse(JSON.stringify(current.state)) as StoreState & {
+      stockReceipts?: Array<{ batchId?: string }>;
+    };
+    const history = Array.isArray(state.stockReceipts) ? state.stockReceipts : [];
+    if (history.some((entry) => entry?.batchId === batchId)) {
+      return context.json({
+        ok: true,
+        alreadyApplied: true,
+        revision: Number(current.revision),
+      });
+    }
+
+    if (Number(current.revision) !== revision) {
+      return context.json({
+        error: 'The store changed on another device. Refresh and review the entry.',
+        conflict: true,
+        revision: Number(current.revision),
+      }, 409);
+    }
+
+    const resolved: Array<{ product: any; size: string; qty: number }> = [];
+    for (const item of normalized.values()) {
+      const matches = state.products.filter((product: any) => product?.id === item.productId);
+      if (matches.length !== 1 || !Array.isArray(matches[0].sizes)) {
+        return context.json({ error: 'A selected product could not be uniquely identified.' }, 409);
+      }
+      resolved.push({ product: matches[0], size: item.size, qty: item.qty });
+    }
+
+    for (const item of resolved) {
+      const sizeRow = item.product.sizes.find((size: any) => size?.name === item.size);
+      if (sizeRow) sizeRow.qty = Math.max(0, Number(sizeRow.qty) || 0) + item.qty;
+      else item.product.sizes.push({ name: item.size, qty: item.qty });
+    }
+
+    const totalPieces = [...normalized.values()].reduce((sum, item) => sum + item.qty, 0);
+    state.stockReceipts = [...history, {
+      batchId,
+      createdAt: Date.now(),
+      totalPieces,
+      items: [...normalized.values()],
+    }];
+
+    const serialized = JSON.stringify(state);
+    const updated = await sql`
+      UPDATE store_app_state
+      SET state = ${serialized}::jsonb, revision = revision + 1, updated_at = now()
+      WHERE id = ${STATE_ID} AND revision = ${revision}
+      RETURNING revision
+    `;
+    if (!updated.length) {
+      const latest = await readCurrent(sql);
+      return context.json({
+        error: 'The store changed on another device. No stock was added.',
+        conflict: true,
+        revision: latest ? Number(latest.revision) : 0,
+      }, 409);
+    }
+
+    return context.json({
+      ok: true,
+      alreadyApplied: false,
+      revision: Number((updated as any)[0].revision),
+      totalPieces,
+    });
+  } catch (error) {
+    console.error('POST /api/stock/receive failed:', error);
+    return context.json({ error: 'Could not register the stock entry.' }, 503);
   }
 });
 
