@@ -99,6 +99,48 @@ $('reportStockList').innerHTML='<div style="display:flex;flex-wrap:wrap;gap:16px
 $('reportCat').onchange=()=>{catFilter=$('reportCat').value;colorFilter=catFilter==='30.1'?'PRETA':'*';conjuntoFilter='*';renderPie()};$('reportConjunto').onchange=()=>{conjuntoFilter=$('reportConjunto').value;renderPie()};$('reportColor').onchange=()=>{colorFilter=$('reportColor').value;renderPie()};$('reportPieMode').onchange=()=>{pieMode=$('reportPieMode').value;renderPie()};
 function renderReports(){renderReportStock();let by={};db.sales.forEach(s=>by[s.method]=(by[s.method]||0)+s.total);let rec=db.receipts.reduce((a,r)=>a+r.amount,0),open=db.debts.reduce((a,d)=>a+left(d),0),sold=db.sales.reduce((a,s)=>a+s.total,0);$('reportMetrics').innerHTML=[['Vendido',money(sold)],['Crediário recebido',money(rec)],['Crediário em aberto',money(open)],['Vendas registradas',db.sales.length]].map(x=>'<div class="metric"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');$('byMethod').innerHTML=Object.entries(by).map(([k,v])=>'<div class="item"><b>'+esc(k)+'</b><b>'+money(v)+'</b></div>').join('')||'<div class="empty">Sem vendas.</div>';let days={};db.receipts.forEach(r=>days[r.date]=(days[r.date]||0)+r.amount);$('receivedByDate').innerHTML=Object.entries(days).sort((a,b)=>b[0].localeCompare(a[0])).map(([d,v])=>'<div class="item"><span>'+d+' · Crediário</span><b>'+money(v)+'</b></div>').join('')||'<div class="empty">Pagamentos confirmados aparecerão aqui.</div>';$('ledger').innerHTML=[...db.receipts.map(r=>({date:r.date,label:'Recebimento · Crediário',amount:r.amount})),...db.sales.map(s=>({date:new Date(s.date).toLocaleDateString('pt-BR'),label:'Venda · '+s.method,amount:s.total}))].slice(0,30).map(x=>'<div class="item"><span><b>'+esc(x.label)+'</b><div class="muted">'+x.date+'</div></span><b>'+money(x.amount)+'</b></div>').join('')||'<div class="empty">Sem movimentações.</div>'}
 function render(){renderProducts();renderClients();renderCartAndSales();renderHome();renderReports()}function download(n,s,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}$('download').onclick=()=>{let key=$('download').dataset.pendingKey,pending=key&&localStorage.getItem(key);download('777-backup-'+(pending?'pendente-':'')+today()+'.json',pending||JSON.stringify(db,null,2),'application/json')};$('csv').onclick=()=>{let rows=[['Nome','Identificador','CPF','Telefone','Saldo','Observações'],...db.customers.map(c=>[c.name,c.ref,c.cpf,c.phone,(balance(c.id)/100).toFixed(2).replace('.',','),c.notes])];download('777-clientes.csv','\ufeff'+rows.map(r=>r.map(v=>'"'+String(v||'').replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv')};$('restoreBtn').onclick=async()=>{let f=$('restore').files[0];if(!f)return say('Escolha a cópia JSON');try{let d=JSON.parse(await f.text());if(!Array.isArray(d.customers)||!Array.isArray(d.debts)||!Array.isArray(d.products))throw 0;if(!confirm('A cópia substituirá os dados atuais. Continuar?'))return;db=removeLegacyPhones(d);localStorage.removeItem(KEY+'_conflict');localStorage.removeItem(KEY+'_precloud');delete $('download').dataset.pendingKey;$('download').textContent='Baixar backup';save();render();say('Cópia restaurada e sincronizando')}catch(e){say('Arquivo inválido')}};$('reset').onclick=async()=>{if(prompt('Digite APAGAR para confirmar')!=='APAGAR')return;if(!cloudReady)return say('Conecte o banco antes de apagar os dados compartilhados');try{let r=await fetch('/api/state',{method:'DELETE'});if(!r.ok)throw 0;[KEY,KEY+'_revision',KEY+'_dirty',KEY+'_conflict',KEY+'_precloud'].forEach(k=>localStorage.removeItem(k));location.reload()}catch(e){say('Não foi possível apagar os dados compartilhados')}};startCloudSync();
+
+/* ===== CANCELAR VENDAS E RECEBIMENTOS ===== */
+const baseRender=render,baseOpen=openAccount;
+const xbtn=(k,id)=>'<button class="btn danger small" data-cancel-'+k+'="'+id+'" title="Cancelar">✕</button>';
+const withX=(v,k,id)=>'<span style="display:flex;gap:8px;align-items:center"><b>'+v+'</b>'+xbtn(k,id)+'</span>';
+function reopen(cid){let c=db.customers.find(x=>x.id===cid);if(c&&$('detail').innerHTML.includes(esc(name(c)))&&!$('detail').classList.contains('hidden'))openAccount(cid)}
+function undoReceipt(id){
+ let r=db.receipts.find(x=>x.id===id);if(!r)return;
+ let c=db.customers.find(x=>x.id===r.customerId);
+ if(!confirm('Cancelar o recebimento de '+money(r.amount)+(c?' de '+name(c):'')+'?\nO valor volta para a dívida do cliente.'))return;
+ let back=0;
+ db.debts.forEach(d=>{(d.payments||[]).filter(p=>p.receiptId===id).forEach(p=>{d.paid=Math.max(0,(+d.paid||0)-p.amount);back+=p.amount});d.payments=(d.payments||[]).filter(p=>p.receiptId!==id)});
+ let rest=r.amount-back;
+ if(rest>0)db.debts.filter(d=>d.customerId===r.customerId&&d.paid>0).forEach(d=>{let v=Math.min(rest,d.paid);d.paid-=v;rest-=v});
+ db.receipts=db.receipts.filter(x=>x.id!==id);
+ save();render();reopen(r.customerId);say('Recebimento cancelado')}
+function undoSale(id){
+ let s=db.sales.find(x=>x.id===id);if(!s)return;
+ if(db.debts.some(d=>d.saleId===id&&(+d.paid||0)>0))return alert('Essa venda no crediário já teve pagamentos. Cancele primeiro os recebimentos do cliente (aba Clientes > Conta) e depois cancele a venda.');
+ if(!confirm('Cancelar a venda de '+money(s.total)+' ('+s.method+')?\nAs peças voltam para o estoque'+(s.method==='Crediário'?' e a dívida do cliente é apagada':'')+'.'))return;
+ let missing=[];
+ s.items.forEach(x=>{let p=db.products.find(y=>y.id===x.pid);if(!p){missing.push(x.product);return}let z=p.sizes.find(w=>w.name===x.size);if(z)z.qty=(+z.qty||0)+x.qty;else p.sizes.push({name:x.size,qty:x.qty})});
+ db.debts=db.debts.filter(d=>d.saleId!==id);
+ db.sales=db.sales.filter(x=>x.id!==id);
+ save();render();reopen(s.customerId);
+ if(missing.length)alert('Venda cancelada, mas estes produtos foram excluídos do estoque e não puderam voltar: '+missing.join(', '));else say('Venda cancelada')}
+document.addEventListener('click',e=>{let b=e.target.closest('[data-cancel-sale],[data-cancel-receipt]');if(!b)return;if(b.dataset.cancelSale)undoSale(b.dataset.cancelSale);else undoReceipt(b.dataset.cancelReceipt)});
+render=function(){
+ baseRender();
+ $('salesList').innerHTML=db.sales.slice(0,12).map(s=>'<div class="item"><div><b>'+money(s.total)+' · '+esc(s.method)+'</b><div class="muted">'+new Date(s.date).toLocaleString('pt-BR')+' · '+s.items.map(x=>esc(x.product)+' × '+x.qty).join(', ')+'</div></div>'+xbtn('sale',s.id)+'</div>').join('')||'<div class="empty">Sem vendas.</div>';
+ let it=[...db.receipts.map(r=>{let fb=new Date((r.date||'')+'T12:00:00').getTime();return{t:Number(r.createdAt)||fb||0,p:0,h:'<div class="item"><span>'+esc(name(db.customers.find(c=>c.id===r.customerId)||{name:'Cliente'}))+'<div class="muted">'+esc(r.date||'')+' · Crediário</div></span>'+withX(money(r.amount),'receipt',r.id)+'</div>'}}),
+ ...db.sales.map(s=>{let d=new Date(s.date),t=d.getTime();return{t:Number.isFinite(t)?t:0,p:1,h:'<div class="item"><span>Venda · '+esc(s.method||'Forma não informada')+'<div class="muted">'+(Number.isFinite(t)?d.toLocaleString('pt-BR'):'')+'</div></span>'+withX(money(s.total),'sale',s.id)+'</div>'}})].sort((a,b)=>b.t-a.t||b.p-a.p);
+ $('recent').innerHTML=it.slice(0,6).map(x=>x.h).join('')||'<div class="empty">Sem vendas ou recebimentos.</div>';
+ $('ledger').innerHTML=[...db.receipts.map(r=>({date:r.date,label:'Recebimento · Crediário',amount:r.amount,k:'receipt',id:r.id})),...db.sales.map(s=>({date:new Date(s.date).toLocaleDateString('pt-BR'),label:'Venda · '+s.method,amount:s.total,k:'sale',id:s.id}))].slice(0,30).map(x=>'<div class="item"><span><b>'+esc(x.label)+'</b><div class="muted">'+x.date+'</div></span>'+withX(money(x.amount),x.k,x.id)+'</div>').join('')||'<div class="empty">Sem movimentações.</div>'};
+openAccount=function(id){
+ baseOpen(id);
+ let rs=db.receipts.filter(r=>r.customerId===id),h=[...$('detail').querySelectorAll('h3')].find(x=>x.textContent==='Recebimentos');
+ if(!h)return;let n=h.nextElementSibling,i=0;
+ while(n&&n.classList.contains('item')&&i<rs.length){n.insertAdjacentHTML('beforeend',xbtn('receipt',rs[i].id));n=n.nextElementSibling;i++}};
+render();
+/* ===== FIM CANCELAMENTO ===== */
+
 })();
 </script>
 </body></html>
