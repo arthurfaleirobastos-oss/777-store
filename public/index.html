@@ -215,18 +215,19 @@ function financeMonthSelect(records,kind,selected){
  return '<label class="muted" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0">Separar por mês <select data-finance-month="'+kind+'" style="max-width:220px">'+opts+'</select></label>';
 }
 function renderFinance(withCancel=false){
- let sold=db.sales.reduce((a,x)=>a+(+x.total||0),0),received=db.receipts.reduce((a,x)=>a+(+x.amount||0),0),open=db.debts.reduce((a,x)=>a+left(x),0);
+ let manualDebts=db.debts.filter(x=>!x.saleId),sold=db.sales.reduce((a,x)=>a+(+x.total||0),0)+manualDebts.reduce((a,x)=>a+(+x.total||0),0),received=db.receipts.reduce((a,x)=>a+(+x.amount||0),0),open=db.debts.reduce((a,x)=>a+left(x),0);
  $('financeMetrics').innerHTML='<div class="metric"><small>Vendas realizadas</small><b>'+money(sold)+'</b><button class="btn secondary small" type="button" data-finance-detail="sales">'+(salesDetailsExpanded?'Ocultar detalhes':'Ver detalhes')+'</button></div><div class="metric"><small>Crediário recebido</small><b>'+money(received)+'</b><button class="btn secondary small" type="button" data-finance-detail="receipts">'+(receiptsDetailsExpanded?'Ocultar detalhes':'Ver detalhes')+'</button></div><div class="metric"><small>Crediário em aberto</small><b>'+money(open)+'</b><button class="btn secondary small" type="button" data-finance-detail="open">'+(openDetailsExpanded?'Ocultar detalhes':'Ver detalhes')+'</button></div>';
  $('financeSalesDetails').classList.toggle('hidden',!salesDetailsExpanded);$('financeReceiptsDetails').classList.toggle('hidden',!receiptsDetailsExpanded);$('financeOpenDetails').classList.toggle('hidden',!openDetailsExpanded);
  if(salesDetailsExpanded){
-  let filtered=db.sales.filter(x=>financeSalesMonth==='all'||financeMonthKey(x,'sales')===financeSalesMonth),map={};
+  let manual=db.debts.filter(x=>!x.saleId).map(x=>({id:x.id,date:x.date,method:'Crediário',total:x.total,customerId:x.customerId,manualDebt:true,description:x.description}));
+  let records=[...db.sales,...manual],filtered=records.filter(x=>financeSalesMonth==='all'||financeMonthKey(x,'sales')===financeSalesMonth),map={};
   filtered.forEach(x=>{let m=(x.method||'').trim();if(m)map[m]=(map[m]||0)+(+x.total||0)});
   let methods=Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([m,v])=>'<div class="item"><b>'+esc(m)+'</b><b>'+money(v)+'</b></div>').join('');
   let items=filtered.slice().sort((a,b)=>(financeRecordDate(b,'sales')?.getTime()||0)-(financeRecordDate(a,'sales')?.getTime()||0)).map(x=>{
-   let d=financeRecordDate(x,'sales'),date=d?d.toLocaleString('pt-BR'):'',sub=(x.items||[]).map(i=>(i.product||i.name||'Produto')+' × '+i.qty).join(' · '),c=x.method==='Crediário'?db.customers.find(z=>z.id===x.customerId):null,title=x.method==='Crediário'?'Venda no crediário · '+esc(name(c||{name:'Cliente não identificado'})):'Venda';
-   return '<div class="item"><span class="item-main"><b>'+title+'</b><div class="muted">'+esc(date)+(x.method?' · '+esc(x.method):'')+'</div>'+(sub?'<div class="muted">'+esc(sub)+'</div>':'')+'</span>'+(withCancel?withX(money(x.total),'sale',x.id):'<b>'+money(x.total)+'</b>')+'</div>';
+   let d=financeRecordDate(x,'sales'),date=d?d.toLocaleString('pt-BR'):'',sub=(x.items||[]).map(i=>(i.product||i.name||'Produto')+' × '+i.qty).join(''),c=db.customers.find(z=>z.id===x.customerId),title=x.manualDebt?'Dívida lançada manualmente · '+esc(name(c||{name:'Cliente não identificado'})):x.method==='Crediário'?'Venda no crediário · '+esc(name(c||{name:'Cliente não identificado'})):'Venda';
+   return '<div class="item"><span class="item-main"><b>'+title+'</b><div class="muted">'+esc(date)+(x.method?' · '+esc(x.method):'')+'</div>'+(x.manualDebt?'<div class="muted">'+esc(x.description||'Dívida')+'</div>':sub?'<div class="muted">'+esc(sub)+'</div>':'')+'</span>'+(withCancel&&!x.manualDebt?withX(money(x.total),'sale',x.id):'<b>'+money(x.total)+'</b>')+'</div>';
   }).join('');
-  $('financeSalesDetails').innerHTML='<h3>Vendas por forma de pagamento</h3>'+financeMonthSelect(db.sales,'sales',financeSalesMonth)+(methods||'<div class="empty">Nenhuma forma de pagamento registrada neste mês.</div>')+'<div class="divider"></div><h3>Vendas realizadas</h3>'+(items||'<div class="empty">Nenhuma venda registrada neste mês.</div>');
+  $('financeSalesDetails').innerHTML='<h3>Vendas por forma de pagamento</h3>'+financeMonthSelect(records,'sales',financeSalesMonth)+(methods||'<div class="empty">Nenhuma forma de pagamento registrada neste mês.</div>')+'<div class="divider"></div><h3>Vendas realizadas e dívidas lançadas</h3>'+(items||'<div class="empty">Nenhuma venda ou dívida registrada neste mês.</div>');
   let sel=$('financeSalesDetails').querySelector('[data-finance-month="sales"]');if(sel)sel.value=financeSalesMonth;
  }
  if(receiptsDetailsExpanded){
