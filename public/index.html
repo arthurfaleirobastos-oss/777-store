@@ -150,7 +150,9 @@ function renderFinance(withCancel=false){
   let items=db.sales.slice().sort((a,b)=>(Number(b.date)||0)-(Number(a.date)||0)).map(x=>{
    let d=new Date(+x.date||x.date),date=Number.isFinite(d.getTime())?d.toLocaleString('pt-BR'):'';
    let sub=(x.items||[]).map(i=>(i.product||i.name||'Produto')+' × '+i.qty).join(' · ');
-   return '<div class="item"><span class="item-main"><b>'+(x.method==='Crediário'?'Venda no crediário':'Venda')+'</b><div class="muted">'+esc(date)+(x.method?' · '+esc(x.method):'')+'</div>'+(sub?'<div class="muted">'+esc(sub)+'</div>':'')+'</span>'+(withCancel?withX(money(x.total),'sale',x.id):'<b>'+money(x.total)+'</b>')+'</div>';
+   let creditCustomer=x.method==='Crediário'?db.customers.find(c=>c.id===x.customerId):null;
+   let title=x.method==='Crediário'?'Venda no crediário · '+esc(name(creditCustomer||{name:'Cliente não identificado'})):'Venda';
+   return '<div class="item"><span class="item-main"><b>'+title+'</b><div class="muted">'+esc(date)+(x.method?' · '+esc(x.method):'')+'</div>'+(sub?'<div class="muted">'+esc(sub)+'</div>':'')+'</span>'+(withCancel?withX(money(x.total),'sale',x.id):'<b>'+money(x.total)+'</b>')+'</div>';
   }).join('');
   $('financeSalesDetails').innerHTML='<h3>Vendas por forma de pagamento</h3>'+(methods||'<div class="empty">Nenhuma forma de pagamento registrada.</div>')+'<div class="divider"></div><h3>Vendas realizadas</h3>'+(items||'<div class="empty">Nenhuma venda registrada.</div>');
  }
