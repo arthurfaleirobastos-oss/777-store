@@ -58,7 +58,7 @@ CONJUNTO LACOSTE | G | 2</textarea><div class="actions"><button class="btn secon
 const KEY='777_manager_v1';
 let cachedState=null;try{cachedState=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
 const hadCachedState=!!(cachedState&&typeof cachedState==='object');
-function normalizeState(s){s=s&&typeof s==='object'?s:{};return{products:Array.isArray(s.products)?s.products:[],customers:Array.isArray(s.customers)?s.customers:[],debts:Array.isArray(s.debts)?s.debts:[],sales:Array.isArray(s.sales)?s.sales:[],receipts:Array.isArray(s.receipts)?s.receipts:[],stockReceipts:Array.isArray(s.stockReceipts)?s.stockReceipts:[]}}
+function normalizeState(s){s=s&&typeof s==='object'?s:{};return{...s,products:Array.isArray(s.products)?s.products:[],customers:Array.isArray(s.customers)?s.customers:[],debts:Array.isArray(s.debts)?s.debts:[],sales:Array.isArray(s.sales)?s.sales:[],receipts:Array.isArray(s.receipts)?s.receipts:[],stockReceipts:Array.isArray(s.stockReceipts)?s.stockReceipts:[]}}
 function removeLegacyPhones(s){s=normalizeState(s);s.customers=s.customers.map(c=>({...c,phone:''}));return s}
 let db=normalizeState(cachedState);
 let cloudRevision=Number(localStorage.getItem(KEY+'_revision')||0),cloudReady=false,cloudDirty=localStorage.getItem(KEY+'_dirty')==='1',cloudBusy=false,cloudBooting=false,cloudTimer=null,cloudPoll=null,cloudRetry=null;
@@ -114,21 +114,39 @@ $('stockEntryApply').onclick=async()=>{
     if(cloudDirty)throw new Error('Há alterações pendentes de sincronização. Aguarde e tente novamente.');
     const remote=await getCloudState();
     if(!remote.initialized)throw new Error('O banco compartilhado ainda não foi inicializado.');
-    if(Number(remote.revision)!==cloudRevision){
-      db=normalizeState(remote.state);cloudRevision=Number(remote.revision||0);cloudDirty=false;
+    const revision=Number(remote.revision||0);
+    if(revision!==cloudRevision){
+      db=normalizeState(remote.state);cloudRevision=revision;cloudDirty=false;
       storeLocal();localStorage.setItem(KEY+'_revision',String(cloudRevision));localStorage.setItem(KEY+'_dirty','0');render();
       throw new Error('O estoque foi atualizado em outro aparelho. Confira os dados atualizados e faça a conferência novamente.');
     }
-    const response=await fetch('/api/stock/receive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:cloudRevision,batchId:pendingStockEntry.batchId,items:pendingStockEntry.items.map(x=>({productId:x.productId,size:x.size,qty:x.qty}))})});
+    const next=normalizeState(remote.state);
+    const history=Array.isArray(next.stockReceipts)?next.stockReceipts:[];
+    if(history.some(x=>x&&x.batchId===pendingStockEntry.batchId)){
+      db=next;cloudRevision=revision;cloudDirty=false;storeLocal();localStorage.setItem(KEY+'_revision',String(revision));localStorage.setItem(KEY+'_dirty','0');
+      pendingStockEntry=null;button.classList.add('hidden');preview.textContent='Esta entrada já havia sido registrada; nenhuma quantidade foi duplicada.';render();return;
+    }
+    for(const item of pendingStockEntry.items){
+      const product=next.products.find(p=>p&&p.id===item.productId);
+      if(!product||!Array.isArray(product.sizes))throw new Error('Um produto deixou de existir. Nenhuma alteração foi salva.');
+      const size=product.sizes.find(x=>x&&x.name===item.size);
+      if(size)size.qty=Math.max(0,Number(size.qty)||0)+item.qty;
+      else product.sizes.push({name:item.size,qty:item.qty});
+    }
+    const totalPieces=pendingStockEntry.items.reduce((sum,item)=>sum+item.qty,0);
+    next.stockReceipts=history.concat([{batchId:pendingStockEntry.batchId,createdAt:Date.now(),totalPieces,items:pendingStockEntry.items.map(x=>({productId:x.productId,size:x.size,qty:x.qty}))}]);
+    const response=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,state:next})});
     const result=await response.json();
-    if(response.status===409)throw new Error(result.error||'O estoque mudou. Atualize e tente novamente.');
-    if(!response.ok||!result.ok)throw new Error(result.error||'Não foi possível salvar a entrada.');
-    const latest=await getCloudState();
-    if(!latest.initialized)throw new Error('Entrada salva, mas não foi possível atualizar a tela. Recarregue a página.');
-    db=normalizeState(latest.state);cloudRevision=Number(latest.revision||result.revision||0);cloudDirty=false;
+    if(response.status===409){
+      const latest=await getCloudState();
+      if(latest.initialized){db=normalizeState(latest.state);cloudRevision=Number(latest.revision||0);cloudDirty=false;storeLocal();localStorage.setItem(KEY+'_revision',String(cloudRevision));localStorage.setItem(KEY+'_dirty','0');render()}
+      throw new Error('O estoque mudou durante a gravação. Nenhuma peça foi adicionada por esta tentativa; confira e tente novamente.');
+    }
+    if(!response.ok||!result.initialized)throw new Error(result.error||'Não foi possível salvar a entrada.');
+    db=normalizeState(result.state||next);cloudRevision=Number(result.revision||revision+1);cloudDirty=false;
     storeLocal();localStorage.setItem(KEY+'_revision',String(cloudRevision));localStorage.setItem(KEY+'_dirty','0');
     pendingStockEntry=null;button.classList.add('hidden');button.textContent='Confirmar e adicionar ao estoque';
-    preview.textContent=result.alreadyApplied?'Esta entrada já havia sido registrada; nenhuma quantidade foi duplicada.':'Entrada registrada: '+result.totalPieces+' peças adicionadas ao estoque.';
+    preview.textContent='Entrada registrada: '+totalPieces+' peças adicionadas ao estoque.';
     $('stockEntryText').value='';render();
   }catch(error){preview.textContent=error.message||'Falha ao registrar entrada.'}
   finally{button.disabled=false;button.textContent='Confirmar e adicionar ao estoque'}
