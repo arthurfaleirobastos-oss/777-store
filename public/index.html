@@ -81,7 +81,7 @@ $('addArrival').onclick=()=>{
  if(!cloudReady)return say('Aguarde a conexão com o banco compartilhado.');
  if(cloudBusy||cloudDirty)return say('Aguarde a sincronização terminar e tente novamente.');
  if((db.imports||[]).includes(marker))return say('Essa chegada já foi adicionada.');
- const norm=v=>String(v||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toUpperCase();
+ const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
  const find=(test,cost,label)=>{
   const a=db.products.filter(p=>test(norm(p.name))&&Number(p.cost)===cost);
   if(a.length!==1)throw new Error(label+': '+(a.length?'mais de um produto encontrado':'produto não encontrado')+' com esse custo.');
