@@ -82,13 +82,13 @@ $('stockEntryCheck').onclick=()=>{
   const raw=$('stockEntryText').value.trim(), preview=$('stockEntryPreview'), apply=$('stockEntryApply');
   pendingStockEntry=null;apply.classList.add('hidden');
   if(!raw){preview.textContent='Informe pelo menos uma linha.';return}
-  const lines=raw.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean), parsed=[],errors=[];
+  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean), parsed=[],errors=[];
   lines.forEach((line,index)=>{
-    const parts=line.split(/\\s*[|;]\\s*/);
+    const parts=line.split(/\s*[|;]\s*/);
     if(parts.length!==3){errors.push('Linha '+(index+1)+': use PRODUTO | TAMANHO | QUANTIDADE.');return}
     const [productName,size,qtyText]=parts,qty=Number(qtyText);
     if(!productName||!size||!Number.isSafeInteger(qty)||qty<1){errors.push('Linha '+(index+1)+': confira produto, tamanho e quantidade.');return}
-    const norm=v=>String(v||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLocaleUpperCase('pt-BR').replace(/\\s+/g,' ');
+    const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleUpperCase('pt-BR').replace(/\s+/g,' ');
     const matches=db.products.filter(p=>norm(p.name)===norm(productName));
     if(matches.length!==1){errors.push(matches.length?'Linha '+(index+1)+': produto com nome duplicado ('+productName+').':'Linha '+(index+1)+': produto não encontrado com esse nome ('+productName+').');return}
     parsed.push({productId:matches[0].id,productName:matches[0].name,size:size.trim(),qty});
