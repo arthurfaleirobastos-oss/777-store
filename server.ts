@@ -230,7 +230,7 @@ app.post('/api/stock/receive', async (context) => {
       if (!productId || !size || !Number.isSafeInteger(qty) || qty < 1 || qty > 999) {
         return context.json({ error: 'Invalid product, size, or quantity.' }, 400);
       }
-      const key = productId + '\\u0000' + size;
+      const key = productId + '\u0000' + size;
       const existing = normalized.get(key);
       normalized.set(key, { productId, size, qty: (existing?.qty || 0) + qty });
     }
