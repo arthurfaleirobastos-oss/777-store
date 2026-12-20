@@ -93,7 +93,7 @@ $('addArrival').onclick=()=>{
    {p:find(n=>n.includes('CONJUNTO')&&n.includes('PREMIUM'),11000,'Conjunto Premium custo R$ 110'),sizes:[['GG',4],['G',2]]},
    {p:find(n=>n==='POLO LACOSTE',5500,'Polo Lacoste custo R$ 55'),sizes:[['GG',5],['G',3]]},
    {p:find(n=>n.includes('POLO')&&(n.includes('TEXTURIZAD')||n.includes('TEXTUR')),4500,'Polo Texturizada custo R$ 45'),sizes:[['GG',5],['G',3]]},
-   {p:find(n=>n.includes('CONJUNTO'),4500,'Conjunto custo R$ 45'),sizes:[['G',2]]}
+   {p:find(n=>n==='CONJUNTO LACOSTE',4500,'CONJUNTO LACOSTE custo R$ 45'),sizes:[['G',2]]}
   ];
   if(new Set(targets.map(x=>x.p.id)).size!==targets.length)throw new Error('Dois itens apontaram para o mesmo produto.');
  }catch(e){return alert('Não fiz nenhuma alteração. '+e.message+' Confira o nome e o custo dos produtos na aba Estoque.');}
