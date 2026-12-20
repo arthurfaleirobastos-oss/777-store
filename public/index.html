@@ -81,30 +81,32 @@ $('addArrival').onclick=()=>{
  if(!cloudReady)return say('Aguarde a conexão com o banco compartilhado.');
  if(cloudBusy||cloudDirty)return say('Aguarde a sincronização terminar e tente novamente.');
  if((db.imports||[]).includes(marker))return say('Essa chegada já foi adicionada.');
- const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
- const find=(test,label)=>{
-  const a=db.products.filter(p=>test(norm(p.name)));
-  if(a.length!==1)throw new Error(label+': '+(a.length?'mais de um produto encontrado':'produto não encontrado')+'.');
+ const norm=v=>String(v||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+ const byId=id=>db.products.find(p=>p.id===id);
+ const find=(test,label,fallbackId)=>{
+  let a=db.products.filter(p=>test(norm(p.name)));
+  if(a.length===0&&fallbackId){const p=byId(fallbackId);if(p)a=[p]}
+  if(a.length!==1)throw new Error(label+': '+(a.length?'mais de um cadastro compatível':'não localizado no banco compartilhado')+'. Produtos carregados: '+db.products.map(p=>p.name).join(' | '));
   return a[0];
  };
  let targets,piquets;
  try{
-  const branca=find(n=>n.includes('PIQUET')&&n.includes('BRANCA'),'Polo Piquet Branca');
-  const preta=find(n=>n.includes('PIQUET')&&n.includes('PRETA'),'Polo Piquet Preta');
+  const branca=find(n=>n.includes('PIQUET')&&n.includes('BRANCA'),'Polo Piquet Branca','mx8p6you4cbjo');
+  const preta=find(n=>n.includes('PIQUET')&&n.includes('PRETA'),'Polo Piquet Preta','mx8p6you9vae1');
   if(branca.id===preta.id)throw new Error('Os cadastros branco e preto não são distintos.');
   piquets={p:branca,other:preta,sizes:[['GG',5],['G',3]]};
   targets=[
-   {p:find(n=>n.includes('CONJUNTO')&&n.includes('PREMIUM'),'Conjunto Premium'),sizes:[['GG',4],['G',2]]},
-   {p:find(n=>n==='POLO LACOSTE','Polo Lacoste'),sizes:[['GG',5],['G',3]]},
-   {p:find(n=>n==='CONJUNTO LACOSTE','Conjunto Lacoste'),sizes:[['G',2]]}
+   {p:find(n=>n.includes('CONJUNTO')&&n.includes('PREMIUM'),'Conjunto Premium','mx8p6yourtxot'),sizes:[['GG',4],['G',2]]},
+   {p:find(n=>n==='POLO LACOSTE','Polo Lacoste','mx8p6youefu4z'),sizes:[['GG',5],['G',3]]},
+   {p:find(n=>n==='CONJUNTO LACOSTE','Conjunto Lacoste','mx8p6youxkph3'),sizes:[['G',2]]}
   ];
   if(new Set([...targets.map(x=>x.p.id),branca.id,preta.id]).size!==targets.length+2)throw new Error('Dois itens apontaram para o mesmo produto.');
- }catch(e){return alert('Não fiz nenhuma alteração. '+e.message+' Confira os cadastros na aba Estoque.');}
+ }catch(e){return alert('Não fiz nenhuma alteração. '+e.message);}
  const summary=[
   ...targets.map(x=>x.p.name+' · custo atual '+money(x.p.cost)+' · '+x.sizes.map(z=>z[1]+' '+z[0]).join(', ')),
-  'POLO TEXTURIZADA · unificar POLO PIQUET BRANCA + POLO PIQUET PRETA · custo mantido em '+money(piquets.p.cost)+' · acrescentar 5 GG e 3 G'
- ].join('\n');
- if(!confirm('Vou acrescentar estas 24 peças, mantendo os custos já cadastrados e somando ao estoque atual. As duas Piquet serão reunidas em um único produto; o cadastro antigo será mantido sem estoque para preservar o histórico.\n\n'+summary+'\n\nConfirma?'))return;
+  'POLO TEXTURIZADA · unificar '+piquets.p.name+' + '+piquets.other.name+' · custo mantido em '+money(piquets.p.cost)+' · acrescentar 5 GG e 3 G'
+ ].join('\\n');
+ if(!confirm('Vou acrescentar estas 24 peças, mantendo os custos já cadastrados e somando ao estoque atual. As duas Piquet serão reunidas em um único produto; o cadastro antigo será mantido sem estoque para preservar o histórico.\\n\\n'+summary+'\\n\\nConfirma?'))return;
  const add=(p,size,qty)=>{
   let row=p.sizes.find(z=>norm(z.name)===norm(size));
   if(row)row.qty=(+row.qty||0)+qty;else p.sizes.push({name:size,qty});
