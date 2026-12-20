@@ -286,6 +286,7 @@ function undoSale(id){
  db.sales=db.sales.filter(x=>x.id!==id);
  save();render();reopen(s.customerId);
  if(missing.length)alert('Venda cancelada, mas estes produtos foram excluídos do estoque e não puderam voltar: '+missing.join(', '));else say('Venda cancelada')}
+document.addEventListener('change',e=>{let m=e.target.closest('[data-finance-month]');if(!m)return;if(m.dataset.financeMonth==='sales')financeSalesMonth=m.value;else financeReceiptsMonth=m.value;renderFinance(true)});
 document.addEventListener('click',e=>{let detail=e.target.closest('[data-finance-detail]');if(detail){if(detail.dataset.financeDetail==='sales')salesDetailsExpanded=!salesDetailsExpanded;else receiptsDetailsExpanded=!receiptsDetailsExpanded;renderFinance(true);return}let b=e.target.closest('[data-cancel-sale],[data-cancel-receipt]');if(!b)return;if(b.dataset.cancelSale)undoSale(b.dataset.cancelSale);else undoReceipt(b.dataset.cancelReceipt)});
 render=function(){baseRender();renderFinance(true)};
 openAccount=function(id){
