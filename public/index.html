@@ -216,7 +216,7 @@ function financeMonthSelect(records,kind,selected){
 }
 function renderFinance(withCancel=false){
  let sold=db.sales.reduce((a,x)=>a+(+x.total||0),0),received=db.receipts.reduce((a,x)=>a+(+x.amount||0),0),open=db.debts.reduce((a,x)=>a+left(x),0);
- $('financeMetrics').innerHTML='<div class="metric"><small>Vendas realizadas</small><b>'+money(sold)+'</b><button class="btn secondary small" type="button" data-finance-detail="sales">'+(salesDetailsExpanded?'Ocultar detalhes':'Ver detalhes')+'</button></div><div class="metric"><small>Crediário recebido</small><b>'+money(received)+'</b><button class="btn secondary small" type="button" data-finance-detail="receipts">'+(receiptsDetailsExpanded?'Ocultar detalhes':'Ver detalhes')+'</button></div><div class="metric"><small>Crediário em aberto</small><b>'+money(open)+'</b></div>';
+ $('financeMetrics').innerHTML='<div class="metric"><small>Vendas realizadas</small><b>'+money(sold)+'</b><button class="btn secondary small" type="button" data-finance-detail="sales">'+(salesDetailsExpanded?'Ocultar detalhes':'Ver detalhes')+'</button></div><div class="metric"><small>Crediário recebido</small><b>'+money(received)+'</b><button class="btn secondary small" type="button" data-finance-detail="receipts">'+(receiptsDetailsExpanded?'Ocultar detalhes':'Ver detalhes')+'</button></div><div class="metric"><small>Crediário em aberto</small><b>'+money(open)+'</b><button class="btn secondary small" type="button" data-finance-detail="open">'+(openDetailsExpanded?'Ocultar detalhes':'Ver detalhes')+'</button></div>';
  $('financeSalesDetails').classList.toggle('hidden',!salesDetailsExpanded);$('financeReceiptsDetails').classList.toggle('hidden',!receiptsDetailsExpanded);$('financeOpenDetails').classList.toggle('hidden',!openDetailsExpanded);
  if(salesDetailsExpanded){
   let filtered=db.sales.filter(x=>financeSalesMonth==='all'||financeMonthKey(x,'sales')===financeSalesMonth),map={};
@@ -297,7 +297,7 @@ function undoSale(id){
  save();render();reopen(s.customerId);
  if(missing.length)alert('Venda cancelada, mas estes produtos foram excluídos do estoque e não puderam voltar: '+missing.join(', '));else say('Venda cancelada')}
 document.addEventListener('change',e=>{let m=e.target.closest('[data-finance-month]');if(!m)return;if(m.dataset.financeMonth==='sales')financeSalesMonth=m.value;else if(m.dataset.financeMonth==='receipts')financeReceiptsMonth=m.value;else financeOpenMonth=m.value;renderFinance(true)});
-document.addEventListener('click',e=>{let detail=e.target.closest('[data-finance-detail]');if(detail){if(detail.dataset.financeDetail==='sales')salesDetailsExpanded=!salesDetailsExpanded;else receiptsDetailsExpanded=!receiptsDetailsExpanded;renderFinance(true);return}let b=e.target.closest('[data-cancel-sale],[data-cancel-receipt]');if(!b)return;if(b.dataset.cancelSale)undoSale(b.dataset.cancelSale);else undoReceipt(b.dataset.cancelReceipt)});
+document.addEventListener('click',e=>{let detail=e.target.closest('[data-finance-detail]');if(detail){if(detail.dataset.financeDetail==='sales')salesDetailsExpanded=!salesDetailsExpanded;else if(detail.dataset.financeDetail==='receipts')receiptsDetailsExpanded=!receiptsDetailsExpanded;else openDetailsExpanded=!openDetailsExpanded;renderFinance(true);return}let b=e.target.closest('[data-cancel-sale],[data-cancel-receipt]');if(!b)return;if(b.dataset.cancelSale)undoSale(b.dataset.cancelSale);else undoReceipt(b.dataset.cancelReceipt)});
 render=function(){baseRender();renderFinance(true)};
 openAccount=function(id){
  baseOpen(id);
