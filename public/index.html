@@ -90,7 +90,7 @@ $('addArrival').onclick=()=>{
  let targets;
  try{
   targets=[
-   {p:find(n=>n.includes('CONJUNTO'),11000,'Conjunto custo R$ 110'),sizes:[['GG',4],['G',2]]},
+   {p:find(n=>n.includes('CONJUNTO')&&(n.includes('PREMIO')||n.includes('PREMIUM')),11000,'Conjunto Prêmio custo R$ 110'),sizes:[['GG',4],['G',2]]},
    {p:find(n=>n==='POLO LACOSTE',5500,'Polo Lacoste custo R$ 55'),sizes:[['GG',5],['G',3]]},
    {p:find(n=>n.includes('POLO')&&(n.includes('TEXTURIZAD')||n.includes('TEXTUR')),4500,'Polo Texturizada custo R$ 45'),sizes:[['GG',5],['G',3]]},
    {p:find(n=>n.includes('CONJUNTO'),4500,'Conjunto custo R$ 45'),sizes:[['G',2]]}
