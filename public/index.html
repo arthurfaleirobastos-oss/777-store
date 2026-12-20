@@ -81,31 +81,42 @@ $('addArrival').onclick=()=>{
  if(!cloudReady)return say('Aguarde a conexão com o banco compartilhado.');
  if(cloudBusy||cloudDirty)return say('Aguarde a sincronização terminar e tente novamente.');
  if((db.imports||[]).includes(marker))return say('Essa chegada já foi adicionada.');
- const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+ const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
  const find=(test,cost,label)=>{
   const a=db.products.filter(p=>test(norm(p.name))&&Number(p.cost)===cost);
   if(a.length!==1)throw new Error(label+': '+(a.length?'mais de um produto encontrado':'produto não encontrado')+' com esse custo.');
   return a[0];
  };
- let targets;
+ let targets,piquets;
  try{
+  const branca=find(n=>n==='POLO PIQUET BRANCA',5500,'Polo Piquet Branca');
+  const preta=find(n=>n==='POLO PIQUET PRETA',5500,'Polo Piquet Preta');
+  if(branca.id===preta.id)throw new Error('Os cadastros branco e preto não são distintos.');
+  piquets={p:branca,other:preta,sizes:[['GG',5],['G',3]]};
   targets=[
-   {p:find(n=>n.includes('CONJUNTO')&&n.includes('PREMIUM'),11000,'Conjunto Premium custo R$ 110'),sizes:[['GG',4],['G',2]]},
-   {p:find(n=>n==='POLO LACOSTE',5500,'Polo Lacoste custo R$ 55'),sizes:[['GG',5],['G',3]]},
-   {p:find(n=>n.includes('POLO')&&(n.includes('TEXTURIZAD')||n.includes('TEXTUR')),4500,'Polo Texturizada custo R$ 45'),sizes:[['GG',5],['G',3]]},
-   {p:find(n=>n==='CONJUNTO LACOSTE',4500,'CONJUNTO LACOSTE custo R$ 45'),sizes:[['G',2]]}
+   {p:find(n=>n.includes('CONJUNTO')&&n.includes('PREMIUM'),11000,'Conjunto Premium'),sizes:[['GG',4],['G',2]]},
+   {p:find(n=>n==='POLO LACOSTE',5500,'Polo Lacoste'),sizes:[['GG',5],['G',3]]},
+   {p:find(n=>n==='CONJUNTO LACOSTE',4500,'Conjunto Lacoste'),sizes:[['G',2]]}
   ];
-  if(new Set(targets.map(x=>x.p.id)).size!==targets.length)throw new Error('Dois itens apontaram para o mesmo produto.');
- }catch(e){return alert('Não fiz nenhuma alteração. '+e.message+' Confira o nome e o custo dos produtos na aba Estoque.');}
- const summary=targets.map(x=>x.p.name+' · '+x.sizes.map(z=>z[1]+' '+z[0]).join(', ')).join('\\n');
- if(!confirm('Vou acrescentar estas 24 peças aos produtos existentes, sem substituir o estoque atual:\\n\\n'+summary+'\\n\\nConfirma?'))return;
- targets.forEach(x=>x.sizes.forEach(([size,qty])=>{
-  let row=x.p.sizes.find(z=>norm(z.name)===norm(size));
-  if(row)row.qty=(+row.qty||0)+qty;else x.p.sizes.push({name:size,qty});
- }));
+  if(new Set([...targets.map(x=>x.p.id),branca.id,preta.id]).size!==targets.length+2)throw new Error('Dois itens apontaram para o mesmo produto.');
+ }catch(e){return alert('Não fiz nenhuma alteração. '+e.message+' Confira os cadastros na aba Estoque.');}
+ const summary=[
+  ...targets.map(x=>x.p.name+' · custo atual '+money(x.p.cost)+' · '+x.sizes.map(z=>z[1]+' '+z[0]).join(', ')),
+  'POLO TEXTURIZADA · unificar POLO PIQUET BRANCA + POLO PIQUET PRETA · custo mantido em '+money(piquets.p.cost)+' · acrescentar 5 GG e 3 G'
+ ].join('\n');
+ if(!confirm('Vou acrescentar estas 24 peças, mantendo os custos já cadastrados e somando ao estoque atual. As duas Piquet serão reunidas em um único produto; o cadastro antigo será mantido sem estoque para preservar o histórico.\n\n'+summary+'\n\nConfirma?'))return;
+ const add=(p,size,qty)=>{
+  let row=p.sizes.find(z=>norm(z.name)===norm(size));
+  if(row)row.qty=(+row.qty||0)+qty;else p.sizes.push({name:size,qty});
+ };
+ targets.forEach(x=>x.sizes.forEach(([size,qty])=>add(x.p,size,qty)));
+ piquets.other.sizes.forEach(row=>add(piquets.p,row.name,+row.qty||0));
+ piquets.other.sizes.forEach(row=>row.qty=0);
+ piquets.p.name='POLO TEXTURIZADA';
+ piquets.sizes.forEach(([size,qty])=>add(piquets.p,size,qty));
  db.imports=(db.imports||[]).concat(marker);
  save();render();
- say('As 24 peças foram adicionadas. Sincronizando...');
+ say('As 24 peças foram adicionadas. Custos mantidos conforme os cadastros. Sincronizando...');
 };
 function stQty(p){return p.sizes.reduce((a,x)=>a+(+x.qty||0),0)}
 function renderProducts(){let q=$('stockSearch').value.toLowerCase();$('catList').innerHTML=[...new Set(db.products.map(p=>(p.categoria||'').trim()).filter(Boolean))].map(c=>'<option value="'+esc(c)+'">').join('');
